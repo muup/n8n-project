@@ -1,0 +1,66 @@
+[
+  {
+    "ruleId": "OUT-01",
+    "name": "Level Outpatient Referral Mismatch",
+    "package": "Outpatient Services",
+    "category": "Outpatient Care",
+    "applicableFacilityLevels": ["Level 4", "Level 5", "Level 6"],
+    "applicableProcedures": ["Outpatient Consultation"],
+    "requiresReferralCode": true,
+    "condition": "General outpatient consultations at high-level facilities (Level 4 primary hospitals, Level 5 county referrals, Level 6 national referrals) require a valid referral letter code from a Level 2 (dispensary) or Level 3 (health centre) primary care facility. The referral code must start with 'REF-'.",
+    "action": "Flag for rejection",
+    "suggestedFix": "Obtain and attach a valid referral letter reference ID (e.g., REF-1092) from the referring Level 2/3 primary care facility."
+  },
+  {
+    "ruleId": "OUT-02",
+    "name": "Malaria Outpatient Care Ceiling",
+    "package": "Outpatient Services",
+    "category": "Infectious Diseases",
+    "applicableDiagnosisCodes": ["B50.0", "B50.9", "B51", "B52", "B53", "B54"],
+    "applicableProcedures": ["Malaria Rapid Diagnostic Test (mRDT)", "Outpatient Consultation"],
+    "costCeiling": 2000,
+    "requiresDiagnosticProof": true,
+    "condition": "Claims for outpatient Malaria treatment are capped at a maximum cost of KES 2,000. Additionally, the claim must include a corresponding Malaria diagnostic test procedure (mRDT or blood smear).",
+    "action": "Flag for review and audit",
+    "suggestedFix": "If cost exceeds KES 2,000, adjust the claim total to KES 2,000 or split the billing. Ensure the 'Malaria Rapid Diagnostic Test (mRDT)' procedure is listed on the claim."
+  },
+  {
+    "ruleId": "SPEC-01",
+    "name": "Specialist Consultation Pre-Authorization",
+    "package": "Outpatient Services",
+    "category": "Specialized Care",
+    "applicableProcedures": ["Specialist Consultation"],
+    "requiresPreAuth": true,
+    "condition": "All specialist outpatient consultations require an active pre-authorization approval code issued by the SHA medical advisory panel before the session. Pre-auth code must start with 'AUTH-'.",
+    "action": "Reject claim immediately",
+    "suggestedFix": "Submit a pre-authorization request on the SHA Provider Portal, obtain the approved 'AUTH-' code, and append it to the claim record."
+  },
+  {
+    "ruleId": "REN-01",
+    "name": "Haemodialysis Session Cap & Rate Limit",
+    "package": "Renal Care",
+    "category": "Chronic Kidney Disease",
+    "applicableProcedures": ["Haemodialysis Session"],
+    "weeklyVisitCap": 2,
+    "sessionCostCeiling": 9500,
+    "condition": "Social Health Insurance Fund (SHIF) covers a maximum of 2 haemodialysis sessions per beneficiary per week. The maximum reimbursement rate is KES 9,500 per session. Excess sessions or rates will be rejected.",
+    "action": "Reject claim",
+    "suggestedFix": "Verify the patient's weekly claim history. If this is a 3rd session due to emergency medical indications, draft and submit a clinical variance waiver for pre-authorization."
+  },
+  {
+    "ruleId": "MAT-01",
+    "name": "Normal Delivery Reimbursement Ceilings",
+    "package": "Maternity Services",
+    "category": "Maternity Care",
+    "applicableProcedures": ["Normal Delivery Care Package", "Uncomplicated Delivery"],
+    "facilityCaps": {
+      "Level 3": 9000,
+      "Level 4": 10000,
+      "Level 5": 12000,
+      "Level 6": 12000
+    },
+    "condition": "Normal, uncomplicated delivery care is reimbursed according to the facility level ceiling: KES 9,000 at Level 3, KES 10,000 at Level 4, and KES 12,000 at Level 5 or 6. Any cost exceeding these limits will trigger an audit.",
+    "action": "Flag for billing audit",
+    "suggestedFix": "Adjust the billed package amount to match the facility level cap. If complications occurred, upgrade the billing code to 'Complicated Delivery' or 'Caesarean Section' with supporting clinical notes."
+  }
+]

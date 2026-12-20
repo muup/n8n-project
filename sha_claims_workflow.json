@@ -1,0 +1,421 @@
+{
+  "name": "SHA Claims Pre-Check Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sha-precheck",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "1d8bf684-25e2-411a-8288-0f305f8846c4",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        250,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\n\n// Basic Validations\nconst required = ['patientId', 'cost', 'diagnosisCode', 'procedure', 'facilityLevel', 'packageTier'];\nconst missing = required.filter(field => !body[field]);\n\nif (missing.length > 0) {\n  return {\n    json: {\n      isValid: false,\n      error: `Missing required fields: ${missing.join(', ')}` \n    }\n  };\n}\n\nif (typeof body.cost !== 'number' || body.cost <= 0) {\n  return {\n    json: {\n      isValid: false,\n      error: \"Cost must be a positive number.\"\n    }\n  };\n}\n\nif (!body.patientId.startsWith('SHA-')) {\n  return {\n    json: {\n      isValid: false,\n      error: \"Patient ID must start with 'SHA-'\"\n    }\n  };\n}\n\nreturn {\n  json: {\n    isValid: true,\n    claim: body\n  }\n};"
+      },
+      "id": "a9ef7bc2-1090-4c3e-9080-60b6be57dc07",
+      "name": "Basic Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        470,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "type": "mix"
+          },
+          "conditions": [
+            {
+              "id": "e4a2a11b-a590-43ef-b20f-074092b67f33",
+              "leftValue": "={{ $json.isValid }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e158d63e-6c61-46ab-ae7d-d1ef10660233",
+      "name": "Is Data Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "rulesJsonString",
+              "value": "[\n  {\n    \"ruleId\": \"OUT-01\",\n    \"name\": \"Level Outpatient Referral Mismatch\",\n    \"package\": \"Outpatient Services\",\n    \"applicableFacilityLevels\": [\"Level 4\", \"Level 5\", \"Level 6\"],\n    \"applicableProcedures\": [\"Outpatient Consultation\"],\n    \"condition\": \"General outpatient consultations at Level 4/5/6 facilities require a valid referral code starting with 'REF-'.\",\n    \"action\": \"Flag for rejection\",\n    \"suggestedFix\": \"Attach a valid Level 2/3 Referral Code (e.g. REF-2091).\"\n  },\n  {\n    \"ruleId\": \"OUT-02\",\n    \"name\": \"Malaria Outpatient Care Ceiling\",\n    \"package\": \"Outpatient Services\",\n    \"applicableDiagnosisCodes\": [\"B50.0\", \"B50.9\", \"B51\", \"B52\", \"B53\", \"B54\"],\n    \"costCeiling\": 2000,\n    \"requiresDiagnosticProof\": true,\n    \"condition\": \"Outpatient Malaria claims are capped at KES 2,000 and must include a diagnostic test (mRDT).\",\n    \"action\": \"Flag for review\",\n    \"suggestedFix\": \"Reduce total claim cost to KES 2,000 or split billing, and ensure Malaria mRDT test procedure is listed.\"\n  },\n  {\n    \"ruleId\": \"SPEC-01\",\n    \"name\": \"Specialist Consultation Pre-Auth\",\n    \"package\": \"Outpatient Services\",\n    \"applicableProcedures\": [\"Specialist Consultation\"],\n    \"requiresPreAuth\": true,\n    \"condition\": \"Specialist consultations require pre-authorization (code starting with 'AUTH-').\",\n    \"action\": \"Reject claim\",\n    \"suggestedFix\": \"Request pre-auth on the SHA Portal and obtain an approved AUTH code.\"\n  },\n  {\n    \"ruleId\": \"REN-01\",\n    \"name\": \"Haemodialysis Session Cap\",\n    \"package\": \"Renal Care\",\n    \"applicableProcedures\": [\"Haemodialysis Session\"],\n    \"weeklyVisitCap\": 2,\n    \"sessionCostCeiling\": 9500,\n    \"condition\": \"Max 2 dialysis sessions covered per week. Cost capped at KES 9,500/session.\",\n    \"action\": \"Reject claim\",\n    \"suggestedFix\": \"Check weekly visits. If exceeded, submit an emergency clinical variance waiver to the medical board.\"\n  },\n  {\n    \"ruleId\": \"MAT-01\",\n    \"name\": \"Normal Delivery Ceilings\",\n    \"package\": \"Maternity Services\",\n    \"applicableProcedures\": [\"Normal Delivery Care Package\"],\n    \"facilityCaps\": {\n      \"Level 3\": 9000,\n      \"Level 4\": 10000,\n      \"Level 5\": 12000\n    },\n    \"condition\": \"Normal delivery capped by facility level: L3 KES 9,000; L4 KES 10,000; L5 KES 12,000.\",\n    \"action\": \"Flag for billing audit\",\n    \"suggestedFix\": \"Adjust the billed package amount to match the facility level cap, or document complications.\"\n  }\n]"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5285741b-4d43-4c9f-8898-12d8a5de25e1",
+      "name": "Load SHA Rules",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $node[\"Webhook Trigger\"].json.query.apiKey || $node[\"Webhook Trigger\"].json.body.apiKey || \"YOUR_API_KEY_HERE\" }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"SHA RULES REFERENCE:\\n\" + $json.rulesJsonString + \"\\n\\nCLAIM DETAILS:\\n\" + JSON.stringify($node[\"Basic Validation\"].json.claim) + \"\\n\\nOutput a JSON object matching this schema exactly:\\n{\\n  \\\"likely_approved\\\": boolean,\\n  \\\"status_code\\\": \\\"APPROVED\\\" | \\\"FLAGGED_REJECTION\\\",\\n  \\\"reason\\\": \\\"String detailing why it is approved or what rule was violated\\\",\\n  \\\"suggested_fix\\\": \\\"Clear, actionable step for the claims officer to resolve the issue\\\"\\n}\"\n        }\n      ]\n    }\n  ],\n  \"systemInstruction\": {\n    \"parts\": [\n      {\n        \"text\": \"You are a SHA (Social Health Authority) Medical Claims Auditor. Analyze the claim details against the rules reference. Output a structured JSON response matching the required schema.\"\n      }\n    ]\n  },\n  \"generationConfig\": {\n    \"responseMimeType\": \"application/json\"\n  }\n}",
+        "options": {}
+      },
+      "id": "55c4d34e-0980-4960-b6ab-e1293a8cfdc7",
+      "name": "Gemini Auditor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const responseText = $input.first().json.candidates[0].content.parts[0].text;\nconst parsed = JSON.parse(responseText);\n\nreturn {\n  json: {\n    ...$node[\"Basic Validation\"].json.claim,\n    likely_approved: parsed.likely_approved,\n    status_code: parsed.status_code,\n    reason: parsed.reason,\n    suggested_fix: parsed.suggested_fix\n  }\n};"
+      },
+      "id": "f5b66d8e-7e9b-4328-98bc-a8f8e02d3345",
+      "name": "Parse Gemini Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1300,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "type": "mix"
+          },
+          "conditions": [
+            {
+              "id": "fcd3b6a9-83bc-452f-a68b-d51d2f92f2b3",
+              "leftValue": "={{ $json.likely_approved }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "902d3e4e-0a50-482a-a5c9-94b2a8d11c8d",
+      "name": "Audit Decision",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1500,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "status",
+              "value": "Approved"
+            },
+            {
+              "name": "rejection_reason",
+              "value": "None"
+            },
+            {
+              "name": "remedy",
+              "value": "Claim is compliant and ready for final submission."
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9812bb3e-a10c-4bc3-90cf-8cc1b3ab11bc",
+      "name": "Mark Approved",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "status",
+              "value": "Flagged Rejection"
+            },
+            {
+              "name": "rejection_reason",
+              "value": "={{ $json.reason }}"
+            },
+            {
+              "name": "remedy",
+              "value": "={{ $json.suggested_fix }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "11abcc8f-09bb-41a4-9ac8-3aa2bb989df2",
+      "name": "Mark Flagged",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1720,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.mspace.co.ke/v1/sms/send",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_MSPACE_API_TOKEN"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "to",
+              "value": "0700000000"
+            },
+            {
+              "name": "message",
+              "value": "=SHA PRE-CHECK WARNING: Patient {{ $node[\"Parse Gemini Output\"].json.patientId }} claim for {{ $node[\"Parse Gemini Output\"].json.procedure }} was FLAGGED. Reason: {{ $node[\"Parse Gemini Output\"].json.reason }} Fix: {{ $node[\"Parse Gemini Output\"].json.suggested_fix }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "22ffb8b2-4d2a-464a-a1cc-c6e3b6d4db12",
+      "name": "MSpace SMS Alert (Sim)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [
+        1920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "11d87ab2-d6be-43cf-bc01-e61be92ad3df",
+      "name": "Webhook Response Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        2150,
+        150
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"isValid\": false,\n  \"error\": \"{{ $json.error }}\"\n}",
+        "options": {}
+      },
+      "id": "f5bcfd3e-90f9-4d6d-8cb5-112dfd89d421",
+      "name": "Webhook Response Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        450
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Basic Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic Validation": {
+      "main": [
+        [
+          {
+            "node": "Is Data Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Data Valid?": {
+      "main": [
+        [
+          {
+            "node": "Load SHA Rules",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Webhook Response Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load SHA Rules": {
+      "main": [
+        [
+          {
+            "node": "Gemini Auditor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Auditor": {
+      "main": [
+        [
+          {
+            "node": "Parse Gemini Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Gemini Output": {
+      "main": [
+        [
+          {
+            "node": "Audit Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit Decision": {
+      "main": [
+        [
+          {
+            "node": "Mark Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Flagged",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Approved": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Flagged": {
+      "main": [
+        [
+          {
+            "node": "MSpace SMS Alert (Sim)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MSpace SMS Alert (Sim)": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionTimeout": -1
+  },
+  "meta": {
+    "instanceId": "local-instance"
+  }
+}
